@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- put film.mp4 and reference.mp4 (H.264) in the same folder as this page -->
+<title>Check the beat</title>
+<style>
+  :root { color-scheme: dark; --bg: #1b1a17; --ink: #efe6d3; --dim: #a59c89; --red: #c4452a; }
+  * { box-sizing: border-box }
+  body { margin: 0; min-height: 100vh; background: var(--bg); color: var(--ink); font: 18px/1.45 Georgia, serif; display: grid; align-content: center; gap: 22px; padding: 28px clamp(16px, 4vw, 56px) }
+  h1 { font-size: clamp(26px, 3.4vw, 40px); margin: 0; font-weight: 600 }
+  p { margin: 6px 0 0; color: var(--dim); max-width: 62ch }
+  .pair { display: grid; grid-template-columns: 2fr 1fr; gap: 18px; align-items: end }
+  @media (max-width: 760px) { .pair { grid-template-columns: 1fr } }
+  figure { margin: 0 }
+  video { width: 100%; display: block; background: #000; border-radius: 4px }
+  figcaption { padding-top: 8px; color: var(--dim); font-size: 16px }
+  .row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center }
+  button { font: inherit; color: var(--ink); background: transparent; border: 1.5px solid var(--dim); border-radius: 4px; padding: 10px 20px; cursor: pointer }
+  button.on { background: var(--red); border-color: var(--red) }
+  button:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px }
+  #msg { color: var(--dim) }
+</style>
+<header>
+  <h1>Check the beat</h1>
+  <p>The new film on the left, the reference on the right. The song plays from the reference file itself, so nothing is copied onto the film.</p>
+</header>
+<div class="pair">
+  <figure><video id="ours" src="film.mp4" playsinline preload="auto"></video><figcaption>The new film</figcaption></figure>
+  <figure><video id="reel" src="reference.mp4" playsinline preload="auto"></video><figcaption>The reference</figcaption></figure>
+</div>
+<div class="row">
+  <button id="song">Play with the song</button>
+  <button id="drum">Play with the drum</button>
+  <button id="stop">Stop</button>
+  <span id="msg" role="status"></span>
+</div>
+<script>
+const ours = document.getElementById('ours'), reel = document.getElementById('reel'), msg = document.getElementById('msg')
+const song = document.getElementById('song'), drum = document.getElementById('drum')
+let mode = null, busy = false
+const seek = (v, t) => new Promise(ok => { if (Math.abs(v.currentTime - t) < .001 && !v.seeking) return ok(); v.addEventListener('seeked', ok, { once: true }); v.currentTime = t })
+async function start(m) {
+  mode = m; busy = true
+  song.classList.toggle('on', m === 'song'); drum.classList.toggle('on', m === 'drum')
+  ours.pause(); reel.pause(); ours.playbackRate = 1
+  reel.muted = m !== 'song'; ours.muted = m === 'song'
+  await Promise.all([seek(ours, 0), seek(reel, 0)])
+  try { await Promise.all([ours.play(), reel.play()]) } catch (e) { msg.textContent = 'Press the button again to start.' }
+  busy = false
+}
+function stop() { mode = null; ours.pause(); reel.pause(); song.classList.remove('on'); drum.classList.remove('on') }
+// the video without the sound follows the one you hear: nudge its speed, never jump
+function follow() {
+  if (mode && !busy) {
+    const lead = mode === 'song' ? reel : ours, slave = mode === 'song' ? ours : reel, d = lead.currentTime - slave.currentTime
+    if (Math.abs(d) > .25 && !slave.ended) slave.currentTime = lead.currentTime
+    else slave.playbackRate = Math.abs(d) < .008 ? 1 : 1 + Math.max(-.12, Math.min(.12, d * 2))
+    lead.playbackRate = 1
+    if (ours.ended || ours.currentTime > ours.duration - .03) start(mode)
+  }
+  requestAnimationFrame(follow)
+}
+song.onclick = () => start('song'); drum.onclick = () => start('drum'); document.getElementById('stop').onclick = stop
+for (const v of [ours, reel]) v.addEventListener('error', () => msg.textContent = 'Keep this page in the same folder as the two videos.')
+follow()
+</script>
+</html>
